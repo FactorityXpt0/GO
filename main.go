@@ -3,6 +3,7 @@ package main
 import (
 	"financialExchange/storage"
 	"financialExchange/enum"
+	"financialExchange/modifiers"
 	"fmt"
 	"log/slog"
 	"os"
@@ -17,38 +18,14 @@ func main(){
 	handler := slog.NewJSONHandler(os.Stdout, &options)
 	logger := slog.New(handler)
 
-	// currencies := storage.NewStorage[string](5)
-	// currencies.Add("BTC-RUB")
-	// currencies.Add("ETH-RUB")
-	// currencies.Add("USD-RUB")
-	// currencies.Add("USD-RUB")
+	
 
-	// lengthOfCurrencies := currencies.Length()
-	// logger.Info("Работа с валютами:",
-	//  slog.Int("Количество уникальных комбинаций", lengthOfCurrencies))
-
-	// traderStore := storage.NewStore[uuid.UUID, float64](10)
-	// traderID := uuid.NewV7()
-
-	// traderStore.Put(traderID, 50000.0004)
-	// logger.Info("Новый трейдер добавлен в хранилище:",
-	//  slog.String("UUID", traderID.String()),
-	// slog.Float64("Начальный баланс", 50000.0004))
-
-
-	// if balance, ok := traderStore.Get(traderID); ok{
-	// 	logger.Info("поиск в хранилище:",
-	//  	slog.String("найден трейдер с UUID", traderID.String()),
-	// 	slog.Float64("его текущий баланс", balance))
-	// }else{
-	// 	logger.Error("элемент не найден в хранилище:",
-	//  	slog.String("проверьте UUID", traderID.String()),)
-	// }
-
-	orderBook := storage.NewIndexedStorage[uuid.UUID, enum.Order](100)
+	orderBook := storage.NewStore[uuid.UUID, enum.Order](10)
 
 	uuidOrder1 := uuid.NewV7()
 	uuidOrder2 := uuid.NewV7()
+
+	now := time.Now().UTC()
 
 	orderBuy := 	enum.Order{
 						ID: uuidOrder1,
@@ -60,47 +37,88 @@ func main(){
 						Quantity: 2.00,
 						Filled: 0.00,
 						Status: enum.OrderStatusNew,
-						CreatedAt: time.Now().UTC(),
-						UpdatedAt: time.Now().UTC(),
+						CreatedAt: now,
+						UpdatedAt: now,
 							}
 
-enum.LogOrderState(orderBuy,logger)
-fmt.Scanln()
-orderBook.Put(uuidOrder1, &orderBuy)
-orderBook.Put(uuidOrder2, &orderSell)
+	
 
-fmt.Scanln()
-
-orderBook.Update(uuidOrder1, modifiers.ModifierForOrder(orderSell.Quantity),logger)
-orderBook.Update(uuidOrder2, modifiers.ModifierForOrder(orderBuy.Quantity),logger)
-
-fmt.Scanln()
-
-orderSell := 	enum.Order{
+	orderSell := 	enum.Order{
 						ID: uuidOrder2,
 						TraderID: uuid.NewV4(),
 						Side: enum.SideSell,
 						Type: enum.OrderTypeLimit,
 						Symbo: "USD",
 						Price: 1000.00,
-						Quantity: 2.00,
+						Quantity: 1.00,
 						Filled: 0.00,
 						Status: enum.OrderStatusNew,
-						CreatedAt: time.Now().UTC(),
-						UpdatedAt: time.Now().UTC(),
+						CreatedAt: now,
+						UpdatedAt: now,
 						}
 
+	fmt.Scanln()
+
+	logger.Info("Заявки созданы", "buy_order", orderBuy, "sell_order", orderSell)
 	orderBook.Put(uuidOrder1, orderBuy)
 	orderBook.Put(uuidOrder2, orderSell)
 
-	logger.Info("Зарегистрирована сделка",
-			slog.String("Type", orderBuy.Type.String()),
-			slog.Float64("Value:", orderBuy.Price),
-			slog.Float64("Quantity", orderBuy.Quantity),
-			slog.String("Symbo", orderBuy.Symbo),
-			slog.String("TraderID", orderBuy.TraderID.String()))
-								
-
 	fmt.Scanln()
+
+	matchOrders(orderBook, orderBuy.ID, orderSell.ID, logger)
+
+	// orderBook.Update(uuidOrder1,  modifiers.ModifierForOrder(orderSell.Quantity))
+	// orderBook.Update(uuidOrder2,  modifiers.ModifierForOrder(orderBuy.Quantity))
+
+	
+	fmt.Scanln()
+
+}
+
+func matchOrders(storage *storage.Store[uuid.UUID, enum.Order], buyID, sellID uuid.UUID, logger *slog.Logger){
+	buyOrder, buyOk := storage.Get(buyID)
+	sellOrder, sellOk := storage.Get(sellID)
+
+	if !buyOk || !sellOk{
+		logger.Error("Возникли ошибки с поиском заказов в хранилище")
+		return
+	}
+
+	if buyOrder.Symbo != sellOrder.Symbo{
+		logger.Warn("Сделка не может быть осуществлена в связи несовпадением валют")
+		return
+	}
+	
+	if buyOrder.Status == enum.OrderStatusFilled || sellOrder.Status == enum.OrderStatusFilled{
+		logger.Warn("Заказы уже завершены")
+		return
+	}
+
+	if buyOrder.Price < sellOrder.Price{
+		logger.Info("Сделка не может быть совершена из-за несовпадения цен")
+		return
+	}
+
+	quantityTrade := min(buyOrder.Remaining(), sellOrder.Remaining())
+
+	updatedBuyOrder, ok:= storage.Update(buyID, modifiers.ModifierForOrder(quantityTrade))
+
+	if !ok{
+		logger.Error("Произошла ошибка при обновлении buyOrder")
+	}
+
+	updatedSellOrder, ok:= storage.Update(sellID, modifiers.ModifierForOrder(quantityTrade))
+
+	if !ok{
+		logger.Error("Произошла ошибка при обновлении sellOrder")
+	}
+
+	logger.Info("Заявки обнавлены", "buy_order", updatedBuyOrder, "sell_order", updatedSellOrder)
+
+	logger.Info("Сделка успешно проведена",
+				slog.Float64("quantity", quantityTrade),
+				slog.Any("buy_order", updatedBuyOrder),
+				slog.Any("sell_order", updatedSellOrder),
+	)	
 
 }
