@@ -31,8 +31,8 @@ func (side Side) String() string {
 type OrderType int8
 
 const (
-	OrderTypeLimit  OrderType = iota + 1 //Заявка по фиксированной цене
-	OrderTypeMarket                      //Заявка по рыночной цене
+	OrderTypeLimit OrderType = iota + 1
+	OrderTypeMarket
 )
 
 func (t OrderType) String() string {
@@ -49,11 +49,11 @@ func (t OrderType) String() string {
 type OrderStatus int8
 
 const (
-	OrderStatusNew             OrderStatus = iota + 1 // Зарегистрирована на бирже
-	OrderStatusPartiallyFilled                        // Частично выполнена
-	OrderStatusFilled                                 // Выполнена
-	OrderStatusCancelled                              // Отмена трейдером
-	OrderStatusRejected                               // Отклонена из за нарушения правил или нехватки суммы для перевода
+	OrderStatusNew OrderStatus = iota + 1
+	OrderStatusPartiallyFilled
+	OrderStatusFilled
+	OrderStatusCancelled
+	OrderStatusRejected
 )
 
 func (status OrderStatus) String() string {
