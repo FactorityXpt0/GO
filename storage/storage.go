@@ -6,6 +6,7 @@ import (
 	"sync"
 	"time"
 	"uuid"
+	"errors"
 	
 )
 
@@ -54,20 +55,30 @@ func (store *Store[K, V]) Delete(key K) bool {
 	return true
 }
 
-func (store *Store[K, V]) Update(key K, modif func(V) V) (V, bool) {
+func (store *Store[K, V]) Update(key K, modif func(V) V) (V, error) {
 	store.mutex.Lock()
 	defer store.mutex.Unlock()
-	// Проверяем, есть ли ключ в хранилищ
+
 	value, ok := store.items[key]
 	if !ok {
 		var zero V
-		return zero, false
+		return zero, errors.New("儲存中未找到該鍵") 
 	}
-	
+
 	UpdatedValue := modif(value)
 	store.items[key] = UpdatedValue
-	
-	return UpdatedValue, true
+
+	return UpdatedValue, nil
+}
+func (store *Store[K, V]) All() []V {
+	store.mutex.RLock()
+	defer store.mutex.RUnlock()
+
+	out := make([]V, 0, len(store.items))
+	for _, v := range store.items {
+		out = append(out, v)
+	}
+	return out
 }
 
 type IndexedStorage[K comparable, V any] struct {

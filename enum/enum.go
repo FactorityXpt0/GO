@@ -6,6 +6,7 @@ import (
 	"math"
 	"time"
 	"uuid"
+	"errors"
 )
 
 type Side int8
@@ -166,3 +167,9 @@ type Position struct {
 func RoundPrice(price float64) float64 {
 	return math.Round(price*100) / 100
 }
+
+var (
+	ErrOrderNotFound = errors.New("未找到訂單")
+	ErrSymbolMismatch = errors.New("符號不匹配")
+	ErrOrderAlreadyFilled = errors.New("該訂單已完成。")
+	ErrPriceMismatch = errors.New("價格差異"))
