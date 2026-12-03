@@ -90,7 +90,7 @@ func main() {
 	fmt.Scanln()
 }
 
-// функция сводит заявку на покупку и заявку на продажу, если условия совпадают
+// функция сводит заявку на покупку и заявку на продажу, если их условия совпадают
 func matchOrders(storage *storage.Store[uuid.UUID, enum.Order], buyID, sellID uuid.UUID, logger *slog.Logger) (enum.Trade, error) {
 	var zeroTrade enum.Trade
 
@@ -124,15 +124,19 @@ func matchOrders(storage *storage.Store[uuid.UUID, enum.Order], buyID, sellID uu
 	// Вычисляем объём сделки по минимальному остатку из двух заявок
 	quantityTrade := min(buyOrder.Remaining(), sellOrder.Remaining())
 
-	err := storage.UpdatePair(sellID, buyID, modifiers.Mutate(quantityTrade))
+	// Списываем объём сделки из заявки на покупку
+	updatedBuyOrder, err := storage.Update(buyID, modifiers.ModifierForOrder(quantityTrade))
 	if err != nil {
-		logger.Error("Произошла ошибка при обновлении пары заявок", "error", err)
+		logger.Error("Произошла ошибка при обновлении buyOrder", "error", err)
 		return zeroTrade, err
 	}
 
-	//так как UpdatePair не возвращает значения, достаем их из хранилища заново
-	updatedBuyOrder, _ := storage.Get(buyID)
-	updatedSellOrder, _ := storage.Get(sellID)
+	// Списываем объём сделки из заявки на продажу
+	updatedSellOrder, err := storage.Update(sellID, modifiers.ModifierForOrder(quantityTrade))
+	if err != nil {
+		logger.Error("Произошла ошибка при обновлении sellOrder", "error", err)
+		return zeroTrade, err
+	}
 
 	logger.Info("Заявки обновлены", "buy_order", updatedBuyOrder, "sell_order", updatedSellOrder)
 
@@ -157,6 +161,5 @@ func matchOrders(storage *storage.Store[uuid.UUID, enum.Order], buyID, sellID uu
 		slog.Any("buy_order", updatedBuyOrder),
 		slog.Any("sell_order", updatedSellOrder),
 	)
-
 	return trade, nil
 }
