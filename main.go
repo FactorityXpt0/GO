@@ -121,26 +121,19 @@ func matchOrders(storage *storage.Store[uuid.UUID, enum.Order], buyID, sellID uu
 		return zeroTrade, enum.ErrPriceMismatch
 	}
 
-	// Вычисляем объём сделки по минимальному остатку из двух заявок
 	quantityTrade := min(buyOrder.Remaining(), sellOrder.Remaining())
 
-	// Списываем объём сделки из заявки на покупку
-	updatedBuyOrder, err := storage.Update(buyID, modifiers.ModifierForOrder(quantityTrade))
+	err := storage.UpdatePair(sellID, buyID, modifiers.Mutate(quantityTrade))
 	if err != nil {
-		logger.Error("Произошла ошибка при обновлении buyOrder", "error", err)
+		logger.Error("Произошла ошибка при обновлении пары заявок", "error", err)
 		return zeroTrade, err
 	}
 
-	// Списываем объём сделки из заявки на продажу
-	updatedSellOrder, err := storage.Update(sellID, modifiers.ModifierForOrder(quantityTrade))
-	if err != nil {
-		logger.Error("Произошла ошибка при обновлении sellOrder", "error", err)
-		return zeroTrade, err
-	}
+	updatedBuyOrder, _ := storage.Get(buyID)
+	updatedSellOrder, _ := storage.Get(sellID)
 
 	logger.Info("Заявки обновлены", "buy_order", updatedBuyOrder, "sell_order", updatedSellOrder)
 
-	// Формируем структуру сделки
 	trade := enum.Trade{
 		ID:          uuid.NewV7(),
 		Symbol:      updatedBuyOrder.Symbo,
@@ -153,7 +146,6 @@ func matchOrders(storage *storage.Store[uuid.UUID, enum.Order], buyID, sellID uu
 		ExecutedAt:  time.Now().UTC(),
 	}
 
-	// Фиксируем итоговый результат успешной сделки в логах
 	logger.Info("Сделка успешно проведена",
 		slog.String("trade_id", trade.ID.String()),
 		slog.Float64("quantity", trade.Quantity),
@@ -161,5 +153,6 @@ func matchOrders(storage *storage.Store[uuid.UUID, enum.Order], buyID, sellID uu
 		slog.Any("buy_order", updatedBuyOrder),
 		slog.Any("sell_order", updatedSellOrder),
 	)
+
 	return trade, nil
 }
